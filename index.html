@@ -152,7 +152,7 @@ function hasName(){return (S.f.name||'').trim().length>0}
 function nameUI(){const on=hasName();['lgb','sub'].forEach(i=>{const b=document.getElementById(i);if(b){b.classList.toggle('off',!on);b.setAttribute('aria-disabled',on?'false':'true')}});const h=document.getElementById('lh');if(h)h.style.display=on?'none':''}
 function login(){if(!hasName())return;go('home')}
 function signup(){if(!hasName())return;go('home')}
-function rep(){if(need([['rn','Please add the item name. Tap the field to fix it.'],['rl','Please add the last known location. Tap the field to fix it.']])){S.last={n:S.f.rn.trim(),l:S.f.rl.trim(),p:S.ph};S.r.unshift({n:S.last.n,l:S.last.l,d:(S.f.rd||'').trim(),p:S.ph,nt:S.nt,t:new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})});save();S.f.rn=S.f.rd=S.f.rl='';S.ph='';go('rsend');wait('rsend','rdone')}else render()}
+function rep(){if(need([['rn','Please add the item name. Tap the field to fix it.'],['rl','Please add the last known location. Tap the field to fix it.']])){S.last={n:S.f.rn.trim(),l:S.f.rl.trim(),p:S.ph};S.r.unshift({n:S.last.n,l:S.last.l,d:(S.f.rd||'').trim(),p:S.ph,sq:1,nt:S.nt,t:new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})});save();S.f.rn=S.f.rd=S.f.rl='';S.ph='';go('rsend');wait('rsend','rdone')}else render()}
 function send(){if(!S.f.own){S.e={own:'Tick the box to confirm this item is yours.'};return render()}const ok=need([['sid','Please enter your Student ID.'],['det','Describe one detail only the owner knows.'],['msg','Please write a message.']]);if(!ok)return render();S.f.sid=S.f.det=S.f.msg='';S.f.own=false;go('csend');wait('csend','cdone')}
 function searchAgain(){const i=document.querySelector('[data-k=q]');S.f.q='';if(i){i.value='';i.focus()}list()}
 function list(){
@@ -166,13 +166,34 @@ function list(){
  $('#l').innerHTML=h;
 }
 document.addEventListener('input',e=>{const k=e.target.dataset.k;if(!k||e.target.type==='checkbox')return;S.f[k]=e.target.value;if(k==='q')list();if(k==='name')nameUI()});
-document.addEventListener('change',e=>{if(e.target.id==='ph'&&e.target.files[0]){const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const m=160,k=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);S.ph=c.toDataURL('image/jpeg',.7);render()};im.src=rd.result};rd.readAsDataURL(e.target.files[0]);return}
+document.addEventListener('change',e=>{if(e.target.id==='ph'&&e.target.files[0]){const rd=new FileReader();rd.onload=()=>{fitPhoto(rd.result,u=>{S.ph=u;render()})};rd.readAsDataURL(e.target.files[0]);return}
 if(e.target.dataset.k==='own'){S.f.own=e.target.checked;const b=document.getElementById('sendbtn');if(b){b.classList.toggle('off',!S.f.own);b.setAttribute('aria-disabled',S.f.own?'false':'true')}if(S.f.own&&S.e.own){S.e={};render()}}});
+// Photos: make every photo fit every box, whatever its shape.
+// 1. If the edges are one plain colour (like a product photo), cut that empty border away so the item fills the picture.
+// 2. Put the item in the middle of a square with a small margin, so square boxes show all of it and crop nothing.
+// White is painted first, so see-through PNGs do not turn black. The result is at most 480 x 480 px.
+function fitPhoto(src,cb){const im=new Image();im.onerror=()=>cb('');im.onload=()=>{
+ const k=Math.min(1,600/Math.max(im.width,im.height)),w=Math.max(1,Math.round(im.width*k)),h=Math.max(1,Math.round(im.height*k));
+ const a=document.createElement('canvas');a.width=w;a.height=h;const x=a.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);
+ let bx=0,by=0,bw=w,bh=h,bg='#fff';
+ try{const d=x.getImageData(0,0,w,h).data,r0=d[0],g0=d[1],b0=d[2],far=o=>Math.abs(d[o]-r0)+Math.abs(d[o+1]-g0)+Math.abs(d[o+2]-b0)>40;
+  let plain=true;const sx=Math.max(1,w>>5),sy=Math.max(1,h>>5);
+  for(let i=0;i<w&&plain;i+=sx)plain=!far(i*4)&&!far(((h-1)*w+i)*4);
+  for(let j=0;j<h&&plain;j+=sy)plain=!far(j*w*4)&&!far((j*w+w-1)*4);
+  if(plain){let x0=w,y0=h,x1=-1,y1=-1;
+   for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(far((j*w+i)*4)){if(i<x0)x0=i;if(i>x1)x1=i;if(j<y0)y0=j;if(j>y1)y1=j}
+   if(x1>=x0){bx=x0;by=y0;bw=x1-x0+1;bh=y1-y0+1;bg=`rgb(${r0},${g0},${b0})`}}
+ }catch(e){}
+ const side0=Math.max(bw,bh)*1.12,m=Math.min(1,480/side0),side=Math.max(1,Math.round(side0*m)),c=document.createElement('canvas');
+ c.width=c.height=side;const y=c.getContext('2d');y.fillStyle=bg;y.fillRect(0,0,side,side);
+ y.drawImage(a,bx,by,bw,bh,(side-bw*m)/2,(side-bh*m)/2,bw*m,bh*m);cb(c.toDataURL('image/jpeg',.8))};im.src=src}
 // Phone frame: shrink the whole phone so it fits the window without scrolling (computer screens only)
 function fit(){const r=document.documentElement.style;if(innerWidth<640){r.removeProperty('--z');return}
  const z=Math.min(1,(innerHeight-64)/868,(innerWidth-32)/414);r.setProperty('--z',Math.max(.5,z).toFixed(3))}
 addEventListener('resize',fit);fit();
 render();
+// Reports saved before this photo fix get the same treatment once, so old photos fit too
+S.r.forEach(r=>{if(r.p&&!r.sq)fitPhoto(r.p,u=>{if(u){r.p=u;r.sq=1;save();render()}})});
 </script>
 </body>
 </html>
